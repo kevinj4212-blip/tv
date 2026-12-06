@@ -4,10 +4,10 @@ plugins {
 }
 
 android {
-    namespace = "com.exemple.nova"
+    namespace = "com.exemple.prisme"
     compileSdk = 34
     defaultConfig {
-        applicationId = "com.exemple.nova"
+        applicationId = "com.exemple.prisme"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
