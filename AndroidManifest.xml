@@ -19,7 +19,7 @@
         </intent>
     </queries>
     <application
-        android:label="Nova"
+        android:label="Prisme"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
             android:name=".MainActivity"
