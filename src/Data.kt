@@ -1,9 +1,8 @@
-package com.exemple.nova
+package com.exemple.prisme
 
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -14,18 +13,16 @@ import android.graphics.drawable.Drawable
 import android.media.tv.TvInputManager
 import androidx.core.graphics.drawable.toBitmap
 import org.json.JSONObject
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 
-// Un élément de la rangée : application, entrée TV ou bouton Menu
+// Un élément : application, entrée TV, ou carte spéciale du ruban
 data class Item(
     val label: String,
-    val key: String,          // paquet, "tvinput:<id>" ou "menu"
+    val key: String,          // paquet, "tvinput:<id>", "menu" ou "all"
     val icon: Bitmap,
     val accent: Int,
-    val kind: Int,            // 0 = appli, 1 = entrée TV, 2 = menu
+    val kind: Int,            // 0 = appli, 1 = entrée TV, 2 = menu, 3 = toutes les applis
     val inputId: String? = null
 )
 
@@ -91,8 +88,6 @@ object Loader {
         val pm = ctx.packageManager
         val list = ArrayList<Item>()
 
-        list.add(Item("Menu", "menu", Cards.text("MENU", "Réglages rapides", 0xFF2A1F4D.toInt(), 0xFF5B2A86.toInt()), 0xFFB388FF.toInt(), 2))
-
         try {
             val tm = ctx.getSystemService(Context.TV_INPUT_SERVICE) as TvInputManager
             for (info in tm.tvInputList) {
@@ -126,9 +121,9 @@ object Loader {
     }
 }
 
-// ---------- Réseau ----------
+// ---------- Météo ----------
 object Net {
-    fun text(u: String): String {
+    private fun text(u: String): String {
         val c = URL(u).openConnection() as HttpURLConnection
         c.connectTimeout = 10000
         c.readTimeout = 20000
@@ -156,73 +151,5 @@ object Net {
         icon + " " + Math.round(cur.getDouble("temperature_2m")) + "°C"
     } catch (e: Exception) {
         null
-    }
-}
-
-// ---------- Fonds d'écran : 15 images téléchargées une fois, puis lues sur la télé ----------
-class Wall(ctx: Context) {
-    private val dir = File(ctx.cacheDir, "pack")
-    private val queries = listOf(
-        "naruto", "one piece", "dragon ball", "demon slayer", "jujutsu kaisen", "bleach",
-        "my hero academia", "hunter x hunter", "studio ghibli", "cartoon", "adventure time", "simpsons"
-    )
-
-    fun files(): List<File> =
-        dir.listFiles { f -> f.name.endsWith(".jpg") }?.sortedBy { it.name } ?: emptyList()
-
-    fun fresh(): Boolean {
-        val st = File(dir, "stamp")
-        if (!st.exists() || files().size < 8) return false
-        val t = st.readText().trim().toLongOrNull() ?: return false
-        return System.currentTimeMillis() - t < 24 * 3_600_000L
-    }
-
-    fun invalidate() {
-        File(dir, "stamp").delete()
-    }
-
-    // bloquant : à appeler hors du fil principal
-    fun download() {
-        dir.mkdirs()
-        dir.listFiles()?.forEach { it.delete() }
-        val paths = ArrayList<String>()
-        for (q in queries.shuffled().take(3)) {
-            val json = Net.text(
-                "https://wallhaven.cc/api/v1/search?q=" + URLEncoder.encode(q, "UTF-8") +
-                    "&categories=111&purity=100&sorting=random&atleast=1920x1080&page=1"
-            )
-            val arr = JSONObject(json).getJSONArray("data")
-            val list = ArrayList<String>()
-            for (i in 0 until arr.length()) list.add(arr.getJSONObject(i).getString("path"))
-            paths.addAll(list.shuffled().take(5))
-        }
-        var ok = 0
-        paths.forEachIndexed { i, p ->
-            val f = File(dir, "p%02d.jpg".format(i))
-            try {
-                val c = URL(p).openConnection() as HttpURLConnection
-                c.connectTimeout = 10000
-                c.readTimeout = 30000
-                c.inputStream.use { input -> f.outputStream().use { out -> input.copyTo(out) } }
-                c.disconnect()
-                ok++
-            } catch (e: Exception) {
-                f.delete()
-            }
-        }
-        if (ok > 0) File(dir, "stamp").writeText(System.currentTimeMillis().toString())
-    }
-
-    // image réduite à 1280 px de large, en RGB_565 : légère pour la mémoire
-    fun decode(f: File, maxW: Int = 1280): Bitmap? {
-        val o = BitmapFactory.Options()
-        o.inJustDecodeBounds = true
-        BitmapFactory.decodeFile(f.path, o)
-        var s = 1
-        while (o.outWidth / (s * 2) >= maxW) s *= 2
-        val o2 = BitmapFactory.Options()
-        o2.inSampleSize = s
-        o2.inPreferredConfig = Bitmap.Config.RGB_565
-        return BitmapFactory.decodeFile(f.path, o2)
     }
 }
